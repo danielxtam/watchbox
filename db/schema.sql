@@ -1,56 +1,74 @@
 
--- WatchBox schema. Safe to re-run: drops and recreates every table.
+-- WatchBox schema (catalog only). Safe to re-run: drops and recreates every table.
 -- Usage:  sqlite3 watchlist.db < schema.sql
+--
+-- User data (lists, watched history, ratings) is NOT stored in this database.
+-- It lives in the browser and is imported/exported as JSON, referencing
+-- media by media_id. Because of that, media_id values must stay stable:
+-- never renumber or reuse an ID once it has been published.
+--
+-- NOTE: SQLite only enforces foreign keys when `PRAGMA foreign_keys = ON`
+-- is set on each connection. The application must do this every time it
+-- opens the database; the PRAGMA below only affects this script's session.
 
-PRAGMA foreign_keys = OFF;
+PRAGMA foreign_keys = ON;
 BEGIN TRANSACTION;
 
 -- Drop child tables first
-DROP TABLE IF EXISTS watch_list_media;
 DROP TABLE IF EXISTS media_actors;
-DROP TABLE IF EXISTS lists;
+DROP TABLE IF EXISTS media_genres;
+DROP TABLE IF EXISTS genres;
 DROP TABLE IF EXISTS actors;
 DROP TABLE IF EXISTS media;
-DROP TABLE IF EXISTS users;
 
-CREATE TABLE users (
-    user_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT
-);
-
-CREATE TABLE lists (
-    list_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    list_name TEXT NOT NULL,
-    user_id INTEGER NOT NULL,
-    FOREIGN KEY (user_id) REFERENCES users(user_id)
-);
+-- ---------------------------------------------------------------------
+-- Core entities
+-- ---------------------------------------------------------------------
 
 CREATE TABLE media (
-    media_id INTEGER PRIMARY KEY,
-    title TEXT NOT NULL,
-    release_year INTEGER,
-    duration TEXT
+    media_id         INTEGER PRIMARY KEY,
+    title            TEXT NOT NULL,
+    release_year     INTEGER NOT NULL CHECK (release_year BETWEEN 1888 AND 2100),
+    duration_minutes INTEGER CHECK (duration_minutes > 0),
+    UNIQUE (title, release_year)
 );
 
 CREATE TABLE actors (
-    actor_id INTEGER PRIMARY KEY,
-    actor_name TEXT NOT NULL
+    actor_id   INTEGER PRIMARY KEY,
+    actor_name TEXT NOT NULL UNIQUE
 );
 
-CREATE TABLE watch_list_media (
-    list_id INTEGER NOT NULL,
-    media_id INTEGER NOT NULL,
-    PRIMARY KEY (list_id, media_id),
-    FOREIGN KEY (list_id) REFERENCES lists(list_id),
-    FOREIGN KEY (media_id) REFERENCES media(media_id)
+CREATE TABLE genres (
+    genre_id   INTEGER PRIMARY KEY,
+    genre_name TEXT NOT NULL UNIQUE
 );
+
+-- ---------------------------------------------------------------------
+-- Many-to-many links for media metadata
+-- ---------------------------------------------------------------------
 
 CREATE TABLE media_actors (
     media_id INTEGER NOT NULL,
     actor_id INTEGER NOT NULL,
     PRIMARY KEY (media_id, actor_id),
-    FOREIGN KEY (media_id) REFERENCES media(media_id),
-    FOREIGN KEY (actor_id) REFERENCES actors(actor_id)
+    FOREIGN KEY (media_id) REFERENCES media(media_id)  ON DELETE CASCADE,
+    FOREIGN KEY (actor_id) REFERENCES actors(actor_id) ON DELETE CASCADE
 );
+
+CREATE TABLE media_genres (
+    media_id INTEGER NOT NULL,
+    genre_id INTEGER NOT NULL,
+    PRIMARY KEY (media_id, genre_id),
+    FOREIGN KEY (media_id) REFERENCES media(media_id)  ON DELETE CASCADE,
+    FOREIGN KEY (genre_id) REFERENCES genres(genre_id) ON DELETE CASCADE
+);
+
+-- ---------------------------------------------------------------------
+-- Indexes for foreign keys that are not the leading column of a primary
+-- key (the composite PKs already cover lookups by their first column).
+-- ---------------------------------------------------------------------
+
+CREATE INDEX idx_media_actors_actor_id ON media_actors(actor_id);
+CREATE INDEX idx_media_genres_genre_id ON media_genres(genre_id);
 
 COMMIT;
