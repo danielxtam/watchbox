@@ -2,3 +2,19 @@
 *.db
 *.sqlite
 *.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Testing
+.pytest_cache/
+
+# Python virtual environments
+.venv/
+
+# macOS
+.DS_Store
+
+# VS Code
+.vscode/
