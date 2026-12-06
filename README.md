@@ -1,76 +1,155 @@
-# WatchBox backend
+# WatchBox
 
-FastAPI + SQLite. The server only holds the **movie catalog** (media, actors,
-genres). A user's lists and watch history live in the browser and are
-imported/exported as JSON, so the API never stores user data.
+A movie catalog and watchlist tracker. Browse and search a SQL-backed catalog,
+build your own lists, mark what you've watched, rate it, and see stats about any
+list. There are **no accounts**: your lists live in your browser and move
+between sessions as a JSON file you import and export.
 
-## Setup
+<!-- Add screenshots here, e.g. ![Browse page](docs/screenshots/browse.png) -->
+
+## Features
+
+- **Browse** 84 movies with title search, genre filter, sorting, and pagination
+- **Movie details** with genres and cast
+- **Lists:** create, rename, and delete lists; add and remove movies
+- **Watch history:** mark movies watched and rate them 1 to 10
+- **Stats** for any list or for everything you've watched: total and average runtime,
+  longest and shortest movie, genre and decade breakdowns, most common actors
+- **Import / export** your data as JSON, plus automatic saving in the browser
+
+## How it works
+
+The server holds only the read-only catalog. Your lists and ratings never reach
+it: they are stored in `localStorage` and exported to a file you control. Lists
+reference movies by ID, and the browser asks the API for titles and statistics
+when it needs them. This keeps the server stateless and safe to host publicly,
+since there is no user data to protect and visitors can't affect each other.
+
+The file format is documented in [`docs/file-format.md`](docs/file-format.md).
+
+## Tech stack
+
+| Layer | Tools |
+|---|---|
+| Frontend | React, TypeScript, Vite, Tailwind CSS, Vitest |
+| Backend | Python, FastAPI, Pydantic, pytest |
+| Database | SQLite (plain SQL, no ORM) |
+
+## Data model
+
+```mermaid
+erDiagram
+    MEDIA ||--o{ MEDIA_ACTORS : "has cast"
+    ACTORS ||--o{ MEDIA_ACTORS : "appears in"
+    MEDIA ||--o{ MEDIA_GENRES : "has"
+    GENRES ||--o{ MEDIA_GENRES : "classifies"
+
+    MEDIA {
+        int media_id PK
+        text title
+        int release_year
+        int duration_minutes
+    }
+    ACTORS {
+        int actor_id PK
+        text actor_name
+    }
+    GENRES {
+        int genre_id PK
+        text genre_name
+    }
+    MEDIA_ACTORS {
+        int media_id FK
+        int actor_id FK
+    }
+    MEDIA_GENRES {
+        int media_id FK
+        int genre_id FK
+    }
+```
+
+The schema is in [`db/schema.sql`](db/schema.sql) and the data in
+[`db/seed.sql`](db/seed.sql). Constraints include unique `(title, release_year)`,
+`CHECK`s on year and runtime, cascading deletes on the link tables, and indexes
+on the foreign keys.
+
+## Getting started
+
+You need **Python 3.10+** and a current **Node.js LTS**.
+
+**1. Backend**
 
 ```bash
 cd backend
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
-```
-
-## Run
-
-```bash
 uvicorn app.main:app --reload
 ```
 
-- Interactive API docs: http://127.0.0.1:8000/docs
-- On first start the database (`backend/watchbox.db`, git-ignored) is built
-  from `db/schema.sql` and `db/seed.sql`. To rebuild it from scratch:
-  `python -m app.db --reset`
+The database is created automatically on first run. API docs are at
+http://127.0.0.1:8000/docs.
 
-## Endpoints
+**2. Frontend** (in a second terminal)
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/media` | Search/filter/sort/paginate the catalog |
-| GET | `/api/media/{id}` | One movie with genres and cast |
-| POST | `/api/media/lookup` | Resolve a list of IDs (e.g. an imported list) to movies |
-| GET | `/api/genres` | All genres with movie counts |
-| GET | `/api/actors` | Search actors by name |
-| GET | `/api/actors/{id}` | One actor with filmography |
-| POST | `/api/stats` | Runtime, genre/decade breakdown, top actors for a set of IDs |
-| GET | `/api/health` | Health check |
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-`GET /api/media` query parameters: `search`, `genre` (repeatable, matches any),
-`actor`, `year_min`, `year_max`, `max_runtime`, `sort`
-(`title` / `release_year` / `duration`), `order`, `limit` (max 100), `offset`.
+Open the URL Vite prints (usually http://localhost:5173). Vite forwards `/api`
+requests to the backend on port 8000.
 
 ## Tests
 
 ```bash
-python -m pytest
+cd backend && python -m pytest     # SQL layer and HTTP layer
+cd frontend && npm test            # file format, state logic, API client, storage
 ```
 
-`tests/test_queries.py` covers the SQL layer; `tests/test_api.py` covers the
-HTTP layer. Both build a throwaway database from the real SQL files.
+## Run it in one container
 
-## Layout
-
-```
-app/
-  main.py        app setup, CORS, routers
-  db.py          connections (foreign keys ON), database initialisation
-  queries.py     every SQL statement; plain functions returning dicts
-  schemas.py     Pydantic request/response models
-  routers/       thin HTTP handlers: media, genres, actors, stats
-tests/
+```bash
+docker build -t watchbox .
+docker run -p 8000:8000 watchbox
 ```
 
-## Notes
+Then open http://localhost:8000. The container builds the frontend and serves it
+from the same FastAPI process as the API.
 
-- Every connection runs `PRAGMA foreign_keys = ON` (SQLite doesn't enforce
-  foreign keys otherwise).
-- User input never reaches SQL as text: values are bound parameters, sort
-  fields come from a whitelist, and `LIKE` wildcards in search text are escaped.
-- Lists of IDs are passed as one JSON parameter and unpacked with
-  `json_each()`, avoiding huge `IN (...)` clauses.
-- `CORS` allows the Vite dev server by default; override with
-  `WATCHBOX_CORS_ORIGINS` (comma-separated).
-- Environment variables: `WATCHBOX_DB` (database path), `WATCHBOX_SQL_DIR`
-  (where `schema.sql`/`seed.sql` live).
+## Project structure
+
+```
+db/         schema.sql, seed.sql
+backend/    FastAPI app (see backend/README.md)
+frontend/   React app
+  src/lib/        file format, state reducer, storage, API client (no React; fully tested)
+  src/hooks/      useWatchbox: loads, updates, and autosaves the user's data
+  src/pages/      Browse, My lists, Stats
+  src/components/ movie details dialog
+docs/       file-format.md
+```
+
+## Design decisions
+
+- **Catalog on the server, user data in the browser.** Removes accounts and
+  passwords, and makes hosting safe and simple.
+- **Plain SQL instead of an ORM**, so the queries (joins, aggregates, filters) stay visible.
+- **Validation at every boundary.** Imported files are checked field by field, and
+  the API validates every request with Pydantic.
+- **Logic separated from the UI.** State changes are one pure reducer, and the
+  file format and API client are plain TypeScript, so most of the app is tested without a browser.
+- **Stable movie IDs.** Saved files refer to movies by `media_id`, so IDs are never renumbered.
+
+## History
+
+WatchBox started as a command-line database course assignment (Python and
+SQLite). That version is preserved at the `v1.0-assignment` tag and was later
+rebuilt as a web app with a redesigned schema.
+
+## Ideas for later
+
+- Filter by several genres or by actor in the UI
+- Merge on import instead of replacing
+- Pull real movie data from an external API

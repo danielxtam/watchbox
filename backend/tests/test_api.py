@@ -10,6 +10,12 @@ from fastapi.testclient import TestClient
 _tmp = tempfile.TemporaryDirectory()
 os.environ["WATCHBOX_DB"] = str(Path(_tmp.name) / "api_test.db")
 
+# A pretend built frontend, so we can test that it is served alongside the API.
+_static = Path(_tmp.name) / "dist"
+_static.mkdir()
+(_static / "index.html").write_text("<html><body>WatchBox frontend</body></html>", encoding="utf-8")
+os.environ["WATCHBOX_STATIC_DIR"] = str(_static)
+
 from app.main import app  # noqa: E402  (must import after the env var is set)
 
 
@@ -77,6 +83,14 @@ class ApiTests(unittest.TestCase):
         detail = self.client.get(f"/api/actors/{actor_id}").json()
         self.assertEqual(len(detail["filmography"]), 4)
         self.assertEqual(self.client.get("/api/actors/99999").status_code, 404)
+
+    def test_serves_built_frontend_without_hiding_the_api(self):
+        home = self.client.get("/")
+        self.assertEqual(home.status_code, 200)
+        self.assertIn("WatchBox frontend", home.text)
+        self.assertEqual(self.client.get("/api/health").json(), {"status": "ok"})
+        self.assertEqual(self.client.get("/docs").status_code, 200)
+        self.assertEqual(self.client.get("/api/nope").status_code, 404)
 
     def test_stats(self):
         r = self.client.post("/api/stats", json={"media_ids": [54, 61, 75]})
