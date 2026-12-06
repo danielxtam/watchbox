@@ -24,12 +24,36 @@ export function loadSaved(): WatchboxData {
   return emptyData()
 }
 
-/** Autosave. Returns false if the browser refused, so the UI can warn the user. */
+// A tiny store so the UI can show a warning when saving fails. React reads it
+// with useSyncExternalStore (see hooks/useWatchbox.ts).
+let lastSaveFailed = false
+const listeners = new Set<() => void>()
+
+function setSaveFailed(failed: boolean): void {
+  if (failed === lastSaveFailed) return
+  lastSaveFailed = failed
+  listeners.forEach((listener) => listener())
+}
+
+export function subscribeToSaveStatus(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+export function getSaveFailed(): boolean {
+  return lastSaveFailed
+}
+
+/** Autosave. Returns false if the browser refused, and records that for the UI. */
 export function save(data: WatchboxData): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, serialize(data))
+    setSaveFailed(false)
     return true
   } catch {
+    setSaveFailed(true)
     return false
   }
 }

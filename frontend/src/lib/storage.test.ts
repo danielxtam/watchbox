@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { emptyData } from './format.ts'
-import { loadSaved, save } from './storage.ts'
+import { getSaveFailed, loadSaved, save, subscribeToSaveStatus } from './storage.ts'
 
 // A tiny in-memory stand-in for the browser's localStorage.
 function installFakeStorage(failWrites = false): Map<string, string> {
@@ -43,5 +43,27 @@ describe('storage', () => {
   it('reports a failed save instead of throwing', () => {
     installFakeStorage(true)
     expect(save(emptyData())).toBe(false)
+    expect(getSaveFailed()).toBe(true)
+  })
+
+  it('notifies subscribers only when the save status changes', () => {
+    installFakeStorage(true)
+    save(emptyData()) // failed already, so no change from here on
+    let calls = 0
+    const unsubscribe = subscribeToSaveStatus(() => {
+      calls++
+    })
+    save(emptyData()) // still failing: no notification
+    expect(calls).toBe(0)
+
+    installFakeStorage(false)
+    expect(save(emptyData())).toBe(true) // recovered: one notification
+    expect(calls).toBe(1)
+    expect(getSaveFailed()).toBe(false)
+
+    unsubscribe()
+    installFakeStorage(true)
+    save(emptyData())
+    expect(calls).toBe(1) // unsubscribed
   })
 })
