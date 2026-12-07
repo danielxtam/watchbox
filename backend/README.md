@@ -51,8 +51,11 @@ uvicorn app.main:app --reload
 python -m pytest
 ```
 
-`tests/test_queries.py` covers the SQL layer; `tests/test_api.py` covers the
-HTTP layer. Both build a throwaway database from the real SQL files.
+- `tests/test_queries.py` covers the SQL layer and `tests/test_api.py` covers the HTTP layer.
+  Both run against a small catalog defined in `tests/helpers.py` (built from the real
+  `db/schema.sql`), so they don't change as `db/seed.sql` grows.
+- `tests/test_seed.py` checks the real seed for things that must always be true: it loads
+  with no foreign key problems, and the original movie IDs are unchanged.
 
 ## Layout
 
@@ -63,7 +66,7 @@ app/
   queries.py     every SQL statement; plain functions returning dicts
   schemas.py     Pydantic request/response models
   routers/       thin HTTP handlers: media, genres, actors, stats
-tests/
+tests/          helpers.py (small test catalog), test_queries.py, test_api.py, test_seed.py
 ```
 
 ## Notes

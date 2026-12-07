@@ -5,8 +5,10 @@ and are saved to (and loaded from) a `.json` file you control. The same format
 is used for autosave in `localStorage`.
 
 Movies are referenced by `media_id` from the server's catalog (`db/seed.sql`).
-**Those IDs must never be renumbered or reused**, or old files would point at
-the wrong movies.
+The original hand-entered movies have small IDs (under 100), and movies imported
+from TMDB have IDs from 1,000,000 up (1,000,000 + the TMDB id).
+**IDs must never be renumbered or reused**, or old files would point at the
+wrong movies.
 
 ## Example
 
