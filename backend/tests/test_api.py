@@ -16,7 +16,11 @@ _static.mkdir()
 (_static / "index.html").write_text("<html><body>WatchBox frontend</body></html>", encoding="utf-8")
 os.environ["WATCHBOX_STATIC_DIR"] = str(_static)
 
-from app.main import app  # noqa: E402  (must import after the env var is set)
+from .helpers import use_test_catalog  # noqa: E402
+
+use_test_catalog()  # the small catalog described in helpers.py
+
+from app.main import app  # noqa: E402  (must import after the env vars are set)
 
 
 def tearDownModule():
@@ -45,12 +49,12 @@ class ApiTests(unittest.TestCase):
                          set(body["items"][0]))
 
         r = self.client.get("/api/media", params={"limit": 5, "offset": 5})
-        self.assertEqual(len(r.json()["items"]), 5)
+        self.assertEqual(len(r.json()["items"]), 3)  # 8 movies in the test catalog
 
     def test_repeated_genre_param(self):
         r = self.client.get("/api/media", params=[("genre", "Horror"), ("genre", "Musical")])
         self.assertEqual(r.status_code, 200)
-        self.assertGreater(r.json()["total"], 0)
+        self.assertEqual(r.json()["total"], 4)
 
     def test_validation_errors(self):
         self.assertEqual(self.client.get("/api/media", params={"limit": 0}).status_code, 422)
@@ -58,16 +62,16 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/media", params={"sort": "nope"}).status_code, 422)
 
     def test_media_detail_and_404(self):
-        r = self.client.get("/api/media/31")
+        r = self.client.get("/api/media/1")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["title"], "Moana")
         self.assertTrue(r.json()["cast"])
         self.assertEqual(self.client.get("/api/media/9999").status_code, 404)
 
     def test_lookup(self):
-        r = self.client.post("/api/media/lookup", json={"media_ids": [61, 9999, 54]})
+        r = self.client.post("/api/media/lookup", json={"media_ids": [4, 9999, 3]})
         self.assertEqual(r.status_code, 200)
-        self.assertEqual([i["media_id"] for i in r.json()["items"]], [61, 54])
+        self.assertEqual([i["media_id"] for i in r.json()["items"]], [4, 3])
         self.assertEqual(r.json()["missing_ids"], [9999])
 
     def test_lookup_rejects_bad_input(self):
@@ -77,11 +81,11 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/media/lookup", json={"media_ids": too_many}).status_code, 422)
 
     def test_genres_and_actors(self):
-        self.assertEqual(len(self.client.get("/api/genres").json()), 18)
+        self.assertEqual(len(self.client.get("/api/genres").json()), 8)
         r = self.client.get("/api/actors", params={"search": "hanks"})
         actor_id = r.json()["items"][0]["actor_id"]
         detail = self.client.get(f"/api/actors/{actor_id}").json()
-        self.assertEqual(len(detail["filmography"]), 4)
+        self.assertEqual(len(detail["filmography"]), 3)
         self.assertEqual(self.client.get("/api/actors/99999").status_code, 404)
 
     def test_serves_built_frontend_without_hiding_the_api(self):
@@ -93,7 +97,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/nope").status_code, 404)
 
     def test_stats(self):
-        r = self.client.post("/api/stats", json={"media_ids": [54, 61, 75]})
+        r = self.client.post("/api/stats", json={"media_ids": [3, 4, 5]})
         self.assertEqual(r.status_code, 200)
         body = r.json()
         self.assertEqual(body["total_runtime_minutes"], 392)
