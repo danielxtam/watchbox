@@ -141,6 +141,10 @@ export default function App() {
       {openMovieId !== null && (
         <MovieDialog key={openMovieId} mediaId={openMovieId} onClose={() => setOpenMovieId(null)} />
       )}
+
+      <footer className="mt-10 border-t border-gray-200 pt-4 text-xs text-gray-500">
+        This product uses the TMDB API but is not endorsed or certified by TMDB.
+      </footer>
     </div>
   )
 }
